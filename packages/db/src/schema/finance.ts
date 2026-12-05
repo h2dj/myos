@@ -13,6 +13,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import { id, timestamps, softDelete } from './_common';
 import { users, workspaces } from './identity';
+import { projects } from './work';
 
 export const financeAccountKind = pgEnum('finance_account_kind', ['bank', 'cash', 'credit']);
 export const financeEntryKind = pgEnum('finance_entry_kind', ['income', 'expense', 'transfer']);
@@ -43,6 +44,7 @@ export const financeEntries = pgTable(
   {
     id: id(),
     ...owner(),
+    projectId: uuid('project_id').references(() => projects.id, { onDelete: 'restrict' }),
     accountId: uuid('account_id')
       .notNull()
       .references(() => financeAccounts.id, { onDelete: 'restrict' }),
@@ -59,6 +61,7 @@ export const financeEntries = pgTable(
   },
   (t) => [
     index('finance_entries_owner_date_idx').on(t.userId, t.workspaceId, t.occurredOn),
+    index('finance_entries_project_idx').on(t.userId, t.projectId, t.occurredOn),
     index('finance_entries_account_idx').on(t.accountId),
     index('finance_entries_target_idx').on(t.targetAccountId),
   ],
@@ -68,6 +71,7 @@ export const financeBudgets = pgTable(
   {
     id: id(),
     ...owner(),
+    projectId: uuid('project_id').references(() => projects.id, { onDelete: 'restrict' }),
     month: date('month', { mode: 'string' }).notNull(),
     category: text('category').notNull(),
     description: text('description').notNull().default(''),
@@ -75,12 +79,19 @@ export const financeBudgets = pgTable(
     ...timestamps,
   },
   (t) => [
+    // 2단계 배포에서 구버전 ON CONFLICT 호환 인덱스를 제거한다.
     uniqueIndex('finance_budgets_month_category_uq').on(
       t.userId,
       t.workspaceId,
       t.month,
       t.category,
     ),
+    uniqueIndex('finance_budgets_global_month_category_uq')
+      .on(t.userId, t.workspaceId, t.month, t.category)
+      .where(sql`${t.projectId} is null`),
+    uniqueIndex('finance_budgets_project_month_category_uq')
+      .on(t.userId, t.workspaceId, t.projectId, t.month, t.category)
+      .where(sql`${t.projectId} is not null`),
   ],
 );
 
@@ -115,6 +126,7 @@ export const financePlans = pgTable(
   {
     id: id(),
     ...owner(),
+    projectId: uuid('project_id').references(() => projects.id, { onDelete: 'restrict' }),
     title: text('title').notNull(),
     accountId: uuid('account_id')
       .notNull()

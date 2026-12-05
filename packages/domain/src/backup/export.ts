@@ -186,7 +186,7 @@ export async function exportWorkspaceBackup(db: Db, actor: Actor, workspaceId: s
         JSON.parse(
           JSON.stringify({
             format: 'myos-workspace',
-            version: 7,
+            version: 8,
             exportedAt: new Date().toISOString(),
             workspace,
             tables: {

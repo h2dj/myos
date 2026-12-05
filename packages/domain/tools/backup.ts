@@ -68,6 +68,12 @@ try {
       });
       const { sha256: _legacyHash, ...legacy } = parseWorkspaceBackup(text);
       void _legacyHash;
+      for (const row of [
+        ...(legacy.tables.financeEntries ?? []),
+        ...(legacy.tables.financeBudgets ?? []),
+        ...(legacy.tables.financePlans ?? []),
+      ])
+        delete row.projectId;
       delete legacy.tables.periodReviews;
       delete legacy.tables.financePlans;
       delete legacy.tables.financePlanOutcomes;
