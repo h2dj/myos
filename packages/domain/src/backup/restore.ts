@@ -55,6 +55,11 @@ export async function restoreBackupForVerification(db: Db, text: string) {
       role: 'owner',
     });
     // 버전별 고정 테이블만 허용한다. 파일에서 SQL/테이블 이름/접속 주소를 받지 않는다.
+    await batch(t.periodReviews ?? [], (rows) =>
+      tx
+        .insert(schema.periodReviews)
+        .values(rows.map((row) => revive(row) as typeof schema.periodReviews.$inferInsert)),
+    );
     await batch(t.financeAccounts ?? [], (rows) =>
       tx
         .insert(schema.financeAccounts)

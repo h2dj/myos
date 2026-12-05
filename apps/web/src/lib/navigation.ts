@@ -27,6 +27,13 @@ export interface NavItem {
 
 export const MAIN_NAV: NavItem[] = [
   {
+    href: '/reviews',
+    label: '주간·월간 회고',
+    icon: CalendarDays,
+    description: '기간별 실적을 돌아보고 다음 계획을 남깁니다.',
+    phase: 4,
+  },
+  {
     href: '/life-balance',
     label: '삶의 균형',
     icon: Compass,

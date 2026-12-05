@@ -2,6 +2,7 @@ import { financePlanOccurrences } from '@myos/core';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { schema } from '@myos/db';
+import { periodSnapshotSchema, reviewTextSchema } from '../review-format';
 import { lifeBalanceInputSchema } from '../life-balance';
 import { ValidationError } from '../errors';
 
@@ -28,6 +29,21 @@ const rule = z.discriminatedUnion('freq', [
 ]);
 const tablesSchema = z
   .object({
+    periodReviews: z
+      .array(
+        z
+          .object({
+            ...base,
+            userId: uuid,
+            ...timestamps,
+            kind: z.enum(['week', 'month']),
+            from: day,
+            snapshot: periodSnapshotSchema,
+            ...reviewTextSchema.shape,
+          })
+          .strict(),
+      )
+      .optional(),
     financePlans: z
       .array(
         z
@@ -332,6 +348,7 @@ const payloadSchema = z
       z.literal(4),
       z.literal(5),
       z.literal(6),
+      z.literal(7),
     ]),
     exportedAt: date,
     workspace: z
@@ -351,6 +368,7 @@ export type BackupPayload = z.infer<typeof payloadSchema>;
 export type BackupTables = BackupPayload['tables'];
 export type WorkspaceBackup = BackupPayload & { sha256: string };
 export const BACKUP_TABLES = [
+  'periodReviews',
   'financePlans',
   'financePlanOutcomes',
   'financeComments',
@@ -436,14 +454,31 @@ function validateRelations(backup: BackupPayload) {
     throw new ValidationError('재정 설명이 누락되어 있습니다.');
   if (
     (backup.version < 6 && (t.financePlans !== undefined || t.financePlanOutcomes !== undefined)) ||
-    (backup.version === 6 && (t.financePlans === undefined || t.financePlanOutcomes === undefined))
+    (backup.version >= 6 && (t.financePlans === undefined || t.financePlanOutcomes === undefined))
   )
     throw new ValidationError('백업 버전과 예정 형식이 일치하지 않습니다.');
+  if (
+    (backup.version < 7 && t.periodReviews !== undefined) ||
+    (backup.version >= 7 && t.periodReviews === undefined)
+  )
+    throw new ValidationError('백업 버전과 주간·월간 회고 형식이 일치하지 않습니다.');
+  const periodKeys = new Set<string>();
+  for (const review of t.periodReviews ?? []) {
+    const key = `${review.kind}:${review.from}`;
+    if (
+      periodKeys.has(key) ||
+      review.kind !== review.snapshot.kind ||
+      review.from !== review.snapshot.from
+    )
+      throw new ValidationError('회고 기간이 중복되거나 일치하지 않습니다.');
+    periodKeys.add(key);
+  }
   for (const review of t.lifeReviews ?? []) {
     if (workspace.type !== 'personal' || review.userId !== workspace.ownerId)
       throw new ValidationError('개인 회고의 소유자 정보가 올바르지 않습니다.');
   }
   for (const row of [
+    ...(t.periodReviews ?? []),
     ...(t.financeAccounts ?? []),
     ...(t.financePlans ?? []),
     ...(t.financePlanOutcomes ?? []),

@@ -70,7 +70,7 @@ describe('개인 재정 예정', () => {
     expect(forecast.summary.closing).toBe('7500');
     expect(forecast.flows[0]?.amount).toBe('2500');
     const backup = await exportWorkspaceBackup(db, actor, workspaceId);
-    expect(backup.version).toBe(6);
+    expect(backup.version).toBe(7);
     expect(backup.tables.financePlans).toHaveLength(1);
     expect(backup.tables.financePlanOutcomes).toHaveLength(1);
     expect(() => parseWorkspaceBackup(JSON.stringify(backup))).not.toThrow();
