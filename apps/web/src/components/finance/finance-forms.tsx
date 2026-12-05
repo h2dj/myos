@@ -1,4 +1,6 @@
 'use client';
+import { FinanceProjectField } from './finance-project-field';
+import type { FinanceProject } from './types';
 
 import { useId, useRef, useState, useTransition } from 'react';
 import { FINANCE_ACCOUNT_LABELS, FINANCE_CATEGORIES, FINANCE_KIND_LABELS } from '@myos/core';
@@ -100,12 +102,16 @@ export function EntryForm({
   today,
   month,
   onDone,
+  projects,
+  defaultProjectId,
 }: {
   entry?: FinanceEntry;
   accounts: FinanceAccount[];
   today: string;
   month: string;
-  onDone: (month: string) => void;
+  projects: FinanceProject[];
+  defaultProjectId?: string | null;
+  onDone: (month: string, projectId: string | null) => void;
 }) {
   const [kind, setKind] = useState<FinanceEntry['kind']>(entry?.kind ?? 'expense');
   const options = accounts.filter(
@@ -131,17 +137,22 @@ export function EntryForm({
               amount: value(form, 'amount'),
               category: value(form, 'category'),
               note: value(form, 'note'),
+              projectId: value(form, 'projectId') || null,
             },
             entry?.id ?? requestId.current,
             !!entry,
           );
           if (!res.ok) return setError(res.error);
-          onDone(res.data.occurredOn.slice(0, 7));
+          onDone(res.data.occurredOn.slice(0, 7), res.data.projectId);
         })
       }
       className="space-y-4"
     >
       <fieldset disabled={pending} className="space-y-4">
+        <FinanceProjectField
+          projects={projects}
+          projectId={entry ? entry.projectId : defaultProjectId}
+        />
         <Field label="거래 종류">
           <Select value={kind} onChange={(e) => setKind(e.target.value as FinanceEntry['kind'])}>
             {Object.entries(FINANCE_KIND_LABELS).map(([key, label]) => (
@@ -232,10 +243,14 @@ export function BudgetForm({
   budget,
   month,
   onDone,
+  projects,
+  defaultProjectId,
 }: {
   budget?: FinanceBudget;
   month: string;
-  onDone: (month: string) => void;
+  projects: FinanceProject[];
+  defaultProjectId?: string | null;
+  onDone: (month: string, projectId: string | null) => void;
 }) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string>();
@@ -250,13 +265,19 @@ export function BudgetForm({
             category: value(form, 'category'),
             amount: value(form, 'amount'),
             description: value(form, 'description'),
+            projectId: budget ? budget.projectId : value(form, 'projectId') || null,
           });
           if (!res.ok) return setError(res.error);
-          onDone(res.data.month.slice(0, 7));
+          onDone(res.data.month.slice(0, 7), res.data.projectId);
         })
       }
       className="space-y-4"
     >
+      <FinanceProjectField
+        projects={projects}
+        projectId={budget ? budget.projectId : defaultProjectId}
+        readOnly={!!budget}
+      />
       <Field label="예산 월">
         <Input
           name="month"
@@ -288,8 +309,8 @@ export function BudgetForm({
         <Input {...amountProps} name="amount" required defaultValue={budget?.amount} />
       </Field>
       <p className="text-xs text-muted">
-        지출 카테고리 이름과 정확히 일치해야 합니다. 같은 월·카테고리를 저장하면 기존 예산을
-        수정합니다. 0원 예산도 설정할 수 있습니다.
+        지출 카테고리 이름과 정확히 일치해야 합니다. 같은 프로젝트·월·카테고리를 저장하면 기존
+        예산을 수정합니다. 0원 예산도 설정할 수 있습니다.
       </p>
       <Field label="예산 설명">
         <Textarea

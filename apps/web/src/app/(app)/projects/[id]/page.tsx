@@ -1,7 +1,8 @@
-import { formatLocalDay, getPeriodRange, projectPath } from '@myos/core';
+import { formatLocalDay, getPeriodRange, projectPath, utcToLocalDate } from '@myos/core';
 import {
   NotFoundError,
   getProject,
+  getProjectFinance,
   listProjects,
   listTasks,
   listActivities,
@@ -15,6 +16,7 @@ import { RelatedItemsPanel } from '@/components/relations/related-items-panel';
 import { EditProjectButtons, NewProjectButton } from '@/components/projects/project-dialogs';
 import { PROJECT_STATUS_LABEL } from '@/lib/labels';
 import { TaskView } from '@/components/tasks/task-view';
+import { ProjectFinancePanel } from '@/components/finance/project-finance-panel';
 import { ProgressBar } from '@/components/ui/badges';
 import { requireSession } from '@/server/auth/session';
 import { db } from '@/server/db';
@@ -23,13 +25,16 @@ export const metadata: Metadata = { title: '프로젝트' };
 
 export default async function ProjectPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { actor, user } = await requireSession();
+  const { actor, user, workspaces } = await requireSession();
   const project = await getProject(db, actor, id).catch((e) => {
     if (e instanceof NotFoundError) notFound();
     throw e;
   });
   const now = new Date();
-  const [tasks, projects, activities, activityPlaces] = await Promise.all([
+  const personalProject = workspaces.some(
+    (w) => w.id === project.workspaceId && w.type === 'personal' && w.role === 'owner',
+  );
+  const [tasks, projects, activities, activityPlaces, finance] = await Promise.all([
     listTasks(db, actor, {
       workspaceId: project.workspaceId,
       projectId: id,
@@ -38,6 +43,9 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
     listProjects(db, actor, { workspaceId: project.workspaceId }),
     listActivities(db, actor, project.workspaceId),
     listActivityPlaces(db, actor, project.workspaceId),
+    personalProject
+      ? getProjectFinance(db, actor, id, utcToLocalDate(now, user.timezone).slice(0, 7))
+      : null,
   ]);
 
   return (
@@ -76,6 +84,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
         </div>
       </div>
 
+      {finance && <ProjectFinancePanel projectId={id} finance={finance} />}
       {project.parentId && (
         <p className="mb-4 text-sm">
           상위 프로젝트:{' '}

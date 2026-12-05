@@ -7,6 +7,7 @@ import {
   FINANCE_ACCOUNT_LABELS,
   FINANCE_KIND_LABELS,
   financeBudgetProgress,
+  projectPath,
   formatWon,
   shiftFinanceMonth,
 } from '@myos/core';
@@ -45,8 +46,13 @@ export function FinanceView({
   const [pending, startTransition] = useTransition();
   const name = (id: string | null) =>
     data.accounts.find((account) => account.id === id)?.name ?? '계좌 없음';
-  const href = (month: string, page = 1, trash = data.trash) =>
-    `/finance?month=${month}&page=${page}${trash ? '&view=trash' : ''}`;
+  const href = (
+    month: string,
+    page = 1,
+    trash = data.trash,
+    projectId: string | null = data.projectId,
+  ) =>
+    `/finance?month=${month}&page=${page}${trash ? '&view=trash' : ''}${projectId ? `&project=${projectId}` : ''}`;
   function run(operation: () => Promise<{ ok: boolean; error?: string }>) {
     setError(undefined);
     startTransition(async () => {
@@ -70,6 +76,7 @@ export function FinanceView({
           <Link href={href(shiftFinanceMonth(data.month, -1))}>← 이전 달</Link>
         )}
         <form action="/finance" method="get" className="flex items-center gap-2">
+          {data.projectId && <input type="hidden" name="project" value={data.projectId} />}
           <Input
             key={data.month}
             type="month"
@@ -90,6 +97,35 @@ export function FinanceView({
         )}
         <Link href={href(today.slice(0, 7))}>이번 달</Link>
       </nav>
+      <div className="flex flex-wrap items-center gap-3">
+        <label className="text-sm">
+          프로젝트별 재정 조회{' '}
+          <select
+            aria-label="재정 프로젝트 필터"
+            value={data.projectId ?? ''}
+            onChange={(e) => router.push(href(data.month, 1, data.trash, e.target.value || null))}
+            className="rounded border border-border bg-surface p-2"
+          >
+            <option value="">전체 프로젝트·미연결 거래</option>
+            {data.projects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {projectPath(p, data.projects)}
+                {p.deletedAt ? ' (휴지통)' : ''}
+              </option>
+            ))}
+          </select>
+        </label>
+        {data.projectId && !data.projects.find((p) => p.id === data.projectId)?.deletedAt && (
+          <Link className="text-sm text-accent" href={`/projects/${data.projectId}`}>
+            프로젝트 정보 보기
+          </Link>
+        )}
+      </div>
+      <p className="text-xs text-muted">
+        수입·지출·거래와 예산은 선택한 프로젝트 기준입니다. 계좌 잔액은 전체 계좌 기준이며, 전체
+        조회의 예산은 프로젝트 지출을 포함한 전체 지출과 비교합니다. 프로젝트별 예산과 전체 예산은
+        합산하지 않습니다. 하위 프로젝트는 각각 따로 집계합니다.
+      </p>
       <section aria-label="재정 요약" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {(
           [
@@ -316,6 +352,13 @@ export function FinanceView({
                       {entry.kind === 'transfer' && ` → ${name(entry.targetAccountId)}`}
                     </p>
                     <p className="text-xs text-muted">{entry.category}</p>
+                    {entry.projectId && (
+                      <p className="text-xs text-accent">
+                        프로젝트:{' '}
+                        {data.projects.find((p) => p.id === entry.projectId)?.name ??
+                          '연결된 프로젝트'}
+                      </p>
+                    )}
                     {entry.note && <p className="text-xs whitespace-pre-wrap">{entry.note}</p>}
                   </td>
                   <td className="text-right whitespace-nowrap">{formatWon(entry.amount)}</td>
@@ -416,11 +459,13 @@ export function FinanceView({
           <EntryForm
             entry={entryEdit === 'new' ? undefined : entryEdit}
             accounts={data.accounts}
+            projects={data.projects}
+            defaultProjectId={data.projectId}
             today={today}
             month={data.month}
-            onDone={(month) => {
+            onDone={(month, projectId) => {
               setEntryEdit(null);
-              router.push(href(month, 1, false));
+              router.push(href(month, 1, false, projectId));
             }}
           />
         )}
@@ -433,10 +478,12 @@ export function FinanceView({
         {budgetEdit && (
           <BudgetForm
             budget={budgetEdit === 'new' ? undefined : budgetEdit}
+            projects={data.projects}
+            defaultProjectId={data.projectId}
             month={data.month}
-            onDone={(month) => {
+            onDone={(month, projectId) => {
               setBudgetEdit(null);
-              router.push(href(month));
+              router.push(href(month, 1, false, projectId));
             }}
           />
         )}

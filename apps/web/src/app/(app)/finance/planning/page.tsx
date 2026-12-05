@@ -50,6 +50,7 @@ export default async function FinancePlanningPage({
         error={result.error}
         plans={plans}
         accounts={overview.accounts}
+        projects={overview.projects}
         today={today}
       />
     </>

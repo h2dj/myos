@@ -1,0 +1,1 @@
+DROP INDEX "finance_budgets_month_category_uq";

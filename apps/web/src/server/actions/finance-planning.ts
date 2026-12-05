@@ -2,7 +2,7 @@
 import { saveFinancePlan, pauseFinancePlan, postFinancePlan, skipFinancePlan } from '@myos/domain';
 import { db } from '../db';
 import { runAction } from '../action';
-const paths = ['/finance'];
+const paths = ['/finance', '/projects'];
 export async function saveFinancePlanAction(input: unknown, id: string, editing: boolean) {
   return runAction(({ actor }) => saveFinancePlan(db, actor, input, id, editing), paths);
 }
