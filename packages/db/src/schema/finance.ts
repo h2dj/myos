@@ -79,13 +79,6 @@ export const financeBudgets = pgTable(
     ...timestamps,
   },
   (t) => [
-    // 2단계 배포에서 구버전 ON CONFLICT 호환 인덱스를 제거한다.
-    uniqueIndex('finance_budgets_month_category_uq').on(
-      t.userId,
-      t.workspaceId,
-      t.month,
-      t.category,
-    ),
     uniqueIndex('finance_budgets_global_month_category_uq')
       .on(t.userId, t.workspaceId, t.month, t.category)
       .where(sql`${t.projectId} is null`),

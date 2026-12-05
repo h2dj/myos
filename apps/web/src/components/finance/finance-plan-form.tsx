@@ -1,4 +1,6 @@
 'use client';
+import { FinanceProjectField } from './finance-project-field';
+import type { FinanceProject } from './types';
 import { useRef, useState, useTransition } from 'react';
 import { FINANCE_CATEGORIES, FINANCE_FREQUENCIES, FINANCE_KIND_LABELS } from '@myos/core';
 import type { listFinancePlans } from '@myos/domain';
@@ -23,6 +25,7 @@ export function FinancePlanForm({
   kind: initialKind,
   recurring,
   accounts,
+  projects,
   today,
   onDone,
 }: {
@@ -30,6 +33,7 @@ export function FinancePlanForm({
   kind: 'income' | 'expense';
   recurring: boolean;
   accounts: FinanceAccount[];
+  projects: FinanceProject[];
   today: string;
   onDone: () => void;
 }) {
@@ -52,6 +56,7 @@ export function FinancePlanForm({
           const res = await saveFinancePlanAction(
             {
               title: field(form, 'title'),
+              projectId: field(form, 'projectId') || null,
               kind,
               frequency,
               accountId,
@@ -71,6 +76,7 @@ export function FinancePlanForm({
       }
     >
       <fieldset disabled={pending} className="space-y-4">
+        <FinanceProjectField projects={projects} projectId={plan?.projectId} />
         <Field label="예정 이름">
           <Input
             name="title"

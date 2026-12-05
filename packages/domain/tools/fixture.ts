@@ -188,13 +188,20 @@ export async function seedRehearsal(db: Db) {
     randomUUID(),
   );
   await skipFinancePlan(db, actor, skippedPlan.id, reviewDay, true);
-  await saveFinanceBudget(db, actor, {
+  const projectBudget = await saveFinanceBudget(db, actor, {
     projectId: child.id,
     month: reviewDay.slice(0, 7),
-    category: '프로젝트 준비비',
+    category: '식비',
     amount: '5000',
     description: '프로젝트 연결 복원 검증',
   });
+  await saveFinanceComment(
+    db,
+    actor,
+    { kind: 'budget', id: projectBudget.id },
+    { body: '프로젝트 예산 추가 정보' },
+    randomUUID(),
+  );
   const budget = await saveFinanceBudget(db, actor, {
     month: reviewDay.slice(0, 7),
     category: '식비',

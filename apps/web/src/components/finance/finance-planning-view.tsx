@@ -17,7 +17,7 @@ import {
   type FinancePlanRow,
   type PlanPosting,
 } from './finance-plan-form';
-import type { FinanceAccount } from './types';
+import type { FinanceAccount, FinanceProject } from './types';
 import { Button } from '../ui/button';
 import { Dialog } from '../ui/dialog';
 import { Field, Input, Select } from '../ui/field';
@@ -29,12 +29,14 @@ export function FinancePlanningView({
   error: initialError,
   plans,
   accounts,
+  projects,
   today,
 }: {
   forecast: Forecast | null;
   error?: string;
   plans: PlansPage;
   accounts: FinanceAccount[];
+  projects: FinanceProject[];
   today: string;
 }) {
   const [editing, setEditing] = useState<{
@@ -306,6 +308,12 @@ export function FinancePlanningView({
               <p className="text-xs text-muted">
                 {name(plan.accountId)}
                 {plan.targetAccountId && ` → ${name(plan.targetAccountId)}`} · {plan.category} · 첫
+                {plan.projectId && (
+                  <span className="block">
+                    프로젝트:{' '}
+                    {projects.find((p) => p.id === plan.projectId)?.name ?? '연결된 프로젝트'}
+                  </span>
+                )}
                 예정일 {plan.startOn}
                 {plan.endOn && ` · 종료 ${plan.endOn}`} · 다음 회차{' '}
                 {plan.nextOn ?? '없음 (과거·종료)'} · 처리 이력 {plan.processedCount}회
@@ -387,6 +395,7 @@ export function FinancePlanningView({
             kind={editing.kind}
             recurring={editing.recurring}
             accounts={accounts}
+            projects={projects}
             today={today}
             onDone={() => {
               setEditing(undefined);

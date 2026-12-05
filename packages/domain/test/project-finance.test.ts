@@ -11,6 +11,9 @@ import {
   saveFinancePlan,
   postFinancePlan,
   setFinanceEntryDeleted,
+  exportWorkspaceBackup,
+  parseWorkspaceBackup,
+  sealWorkspaceBackup,
 } from '../src';
 import { db, newUser, newSharedWorkspace } from './helpers';
 async function setup() {
@@ -47,7 +50,7 @@ const entry = (
   note: '',
 });
 it('프로젝트별·전체 수입 지출과 직접 연결 범위를 구분하고 계좌 잔액은 유지한다', async () => {
-  const { actor, a, b, account } = await setup();
+  const { actor, workspaceId, a, b, account } = await setup();
   await saveFinanceEntry(
     db,
     actor,
@@ -80,6 +83,15 @@ it('프로젝트별·전체 수입 지출과 직접 연결 범위를 구분하�
     expense: '1000',
     net: '900719925473099',
   });
+  const { sha256: _hash, ...legacy } = await exportWorkspaceBackup(db, actor, workspaceId);
+  void _hash;
+  for (const row of [
+    ...(legacy.tables.financeEntries ?? []),
+    ...(legacy.tables.financeBudgets ?? []),
+    ...(legacy.tables.financePlans ?? []),
+  ])
+    delete row.projectId;
+  expect(sealWorkspaceBackup({ ...legacy, version: 7 }).version).toBe(7);
 });
 it('타인의 개인·공유 프로젝트 연결을 막고 기존 연결 유지·변경·해제를 지원한다', async () => {
   const { actor, a, b, account } = await setup();
@@ -141,4 +153,38 @@ it('예정 확정은 프로젝트를 이어받고 이후 규칙 변경·삭제 �
   });
   expect(restored).toMatchObject({ id: actual.id, projectId: a.id, amount: '900' });
   expect((await getProjectFinance(db, actor, b.id, '2026-01')).expense).toBe('0');
+});
+
+it('전체·프로젝트별 같은 월 카테고리 예산을 분리하며 동시 갱신과 백업 연결을 유지한다', async () => {
+  const { actor, workspaceId, a, b, account } = await setup();
+  const input = { month: '2026-01', category: '개발비', amount: '5000' };
+  const global = await saveFinanceBudget(db, actor, input);
+  const [pa, retry] = await Promise.all([
+    saveFinanceBudget(db, actor, { ...input, projectId: a.id }),
+    saveFinanceBudget(db, actor, { ...input, projectId: a.id }),
+  ]);
+  expect(pa.id).toBe(retry.id);
+  expect(pa.id).not.toBe(global.id);
+  const pb = await saveFinanceBudget(db, actor, { ...input, projectId: b.id, amount: '7000' });
+  expect(pb.id).not.toBe(pa.id);
+  await saveFinanceEntry(db, actor, entry(account.id, a.id, 'expense', '2000'), randomUUID());
+  await saveFinanceEntry(db, actor, entry(account.id, b.id, 'expense', '3000'), randomUUID());
+  expect((await getFinanceOverview(db, actor, '2026-01')).budgets[0]).toMatchObject({
+    id: global.id,
+    spent: '5000',
+    remaining: '0',
+  });
+  expect((await getFinanceOverview(db, actor, '2026-01', 1, false, a.id)).budgets[0]).toMatchObject(
+    { id: pa.id, spent: '2000', remaining: '3000' },
+  );
+  expect((await getFinanceOverview(db, actor, '2026-01', 1, false, b.id)).budgets[0]).toMatchObject(
+    { id: pb.id, spent: '3000', remaining: '4000' },
+  );
+  const backup = await exportWorkspaceBackup(db, actor, workspaceId);
+  expect(backup.version).toBe(8);
+  expect(parseWorkspaceBackup(JSON.stringify(backup)).tables.financeBudgets).toHaveLength(3);
+  const { sha256: _hash, ...invalid } = structuredClone(backup);
+  void _hash;
+  invalid.tables.financeEntries![0]!.projectId = randomUUID();
+  expect(() => sealWorkspaceBackup(invalid)).toThrow();
 });

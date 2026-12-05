@@ -13,7 +13,7 @@ import {
 } from '@myos/domain';
 import { db } from '../db';
 import { runAction } from '../action';
-const paths = ['/finance'];
+const paths = ['/finance', '/projects'];
 export async function saveFinanceAccountAction(input: unknown, id?: string) {
   return runAction(({ actor }) => saveFinanceAccount(db, actor, input, id), paths);
 }

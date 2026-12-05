@@ -68,6 +68,14 @@ try {
       });
       const { sha256: _legacyHash, ...legacy } = parseWorkspaceBackup(text);
       void _legacyHash;
+      // 구버전에는 프로젝트별 별도 예산 개념이 없다. 전체 예산만 변환한다.
+      const projectBudgetIds = new Set(
+        (legacy.tables.financeBudgets ?? []).filter((b) => b.projectId).map((b) => b.id),
+      );
+      legacy.tables.financeBudgets = legacy.tables.financeBudgets?.filter((b) => !b.projectId);
+      legacy.tables.financeComments = legacy.tables.financeComments?.filter(
+        (c) => !c.budgetId || !projectBudgetIds.has(c.budgetId),
+      );
       for (const row of [
         ...(legacy.tables.financeEntries ?? []),
         ...(legacy.tables.financeBudgets ?? []),
