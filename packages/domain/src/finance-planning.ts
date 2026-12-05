@@ -10,7 +10,7 @@ import {
 import { schema, type Db } from '@myos/db';
 import { and, asc, count, desc, eq, gte, isNull, lte } from 'drizzle-orm';
 import { z } from 'zod';
-import { personalFinance } from './finance-access';
+import { personalFinance, assertFinanceProject } from './finance-access';
 import { getFinanceBalances, saveFinanceEntry } from './finance';
 import { recordAudit } from './audit';
 import type { Actor, Executor } from './context';
@@ -35,6 +35,7 @@ const money = z
 const planInput = z
   .object({
     title: z.string().trim().min(1).max(200),
+    projectId: z.uuid().nullable().optional(),
     accountId: z.uuid(),
     targetAccountId: z.uuid().nullable(),
     kind: z.enum(plans.kind.enumValues),
@@ -132,8 +133,12 @@ export async function saveFinancePlan(
           '사용 중인 예정은 최대 1,000개입니다. 사용하지 않는 규칙을 중지하세요.',
         );
     }
+    const projectId =
+      input.projectId === undefined ? (existing?.projectId ?? null) : input.projectId;
+    await assertFinanceProject(tx, workspaceId, projectId, existing?.projectId);
     const values = {
       ...input,
+      projectId,
       category: input.kind === 'transfer' ? '이체' : input.category || '미분류',
     };
     const [saved] = existing
@@ -390,6 +395,7 @@ export async function postFinancePlan(
       tx,
       actor,
       {
+        projectId: plan.projectId,
         kind: plan.kind,
         accountId: plan.accountId,
         targetAccountId: plan.targetAccountId,

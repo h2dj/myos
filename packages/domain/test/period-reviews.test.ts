@@ -153,7 +153,7 @@ it('백업 v7 회고·이전 v6 호환과 소유자·기간 중복 검증을 유
   const { actor, workspaceId } = await newUser();
   await savePeriodReview(db, actor, { kind: 'month', date: '2026-02-15' }, text);
   const backup = await exportWorkspaceBackup(db, actor, workspaceId);
-  expect(backup.version).toBe(7);
+  expect(backup.version).toBe(8);
   expect(backup.tables.periodReviews).toHaveLength(1);
   expect(parseWorkspaceBackup(JSON.stringify(backup))).toEqual(backup);
   const { sha256: _hash, ...legacy } = structuredClone(backup);

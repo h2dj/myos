@@ -65,31 +65,6 @@ export async function restoreBackupForVerification(db: Db, text: string) {
         .insert(schema.financeAccounts)
         .values(rows.map((row) => revive(row) as typeof schema.financeAccounts.$inferInsert)),
     );
-    await batch(t.financeEntries ?? [], (rows) =>
-      tx
-        .insert(schema.financeEntries)
-        .values(rows.map((row) => revive(row) as typeof schema.financeEntries.$inferInsert)),
-    );
-    await batch(t.financeBudgets ?? [], (rows) =>
-      tx
-        .insert(schema.financeBudgets)
-        .values(rows.map((row) => revive(row) as typeof schema.financeBudgets.$inferInsert)),
-    );
-    await batch(t.financePlans ?? [], (rows) =>
-      tx
-        .insert(schema.financePlans)
-        .values(rows.map((row) => revive(row) as typeof schema.financePlans.$inferInsert)),
-    );
-    await batch(t.financePlanOutcomes ?? [], (rows) =>
-      tx
-        .insert(schema.financePlanOutcomes)
-        .values(rows.map((row) => revive(row) as typeof schema.financePlanOutcomes.$inferInsert)),
-    );
-    await batch(t.financeComments ?? [], (rows) =>
-      tx
-        .insert(schema.financeComments)
-        .values(rows.map((row) => revive(row) as typeof schema.financeComments.$inferInsert)),
-    );
     await batch(t.places, (rows) =>
       tx
         .insert(schema.activityPlaces)
@@ -118,6 +93,31 @@ export async function restoreBackupForVerification(db: Db, text: string) {
         sql`, `,
       )}) as v(id, parent_id) where p.id = v.id
     `),
+    );
+    await batch(t.financeEntries ?? [], (rows) =>
+      tx
+        .insert(schema.financeEntries)
+        .values(rows.map((row) => revive(row) as typeof schema.financeEntries.$inferInsert)),
+    );
+    await batch(t.financeBudgets ?? [], (rows) =>
+      tx
+        .insert(schema.financeBudgets)
+        .values(rows.map((row) => revive(row) as typeof schema.financeBudgets.$inferInsert)),
+    );
+    await batch(t.financePlans ?? [], (rows) =>
+      tx
+        .insert(schema.financePlans)
+        .values(rows.map((row) => revive(row) as typeof schema.financePlans.$inferInsert)),
+    );
+    await batch(t.financePlanOutcomes ?? [], (rows) =>
+      tx
+        .insert(schema.financePlanOutcomes)
+        .values(rows.map((row) => revive(row) as typeof schema.financePlanOutcomes.$inferInsert)),
+    );
+    await batch(t.financeComments ?? [], (rows) =>
+      tx
+        .insert(schema.financeComments)
+        .values(rows.map((row) => revive(row) as typeof schema.financeComments.$inferInsert)),
     );
     await batch(t.series, (rows) =>
       tx

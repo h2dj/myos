@@ -139,6 +139,7 @@ export async function seedRehearsal(db: Db) {
     openingBalance: '-10000',
   });
   const payment = {
+    projectId: child.id,
     accountId: credit.id,
     targetAccountId: null,
     kind: 'expense',
@@ -164,6 +165,7 @@ export async function seedRehearsal(db: Db) {
   await setFinanceEntryDeleted(db, actor, removed.id, true);
   const planned = {
     title: '고정 지출 검증',
+    projectId: child.id,
     kind: 'expense',
     accountId: bank.id,
     targetAccountId: null,
@@ -186,6 +188,13 @@ export async function seedRehearsal(db: Db) {
     randomUUID(),
   );
   await skipFinancePlan(db, actor, skippedPlan.id, reviewDay, true);
+  await saveFinanceBudget(db, actor, {
+    projectId: child.id,
+    month: reviewDay.slice(0, 7),
+    category: '프로젝트 준비비',
+    amount: '5000',
+    description: '프로젝트 연결 복원 검증',
+  });
   const budget = await saveFinanceBudget(db, actor, {
     month: reviewDay.slice(0, 7),
     category: '식비',

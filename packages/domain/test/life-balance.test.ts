@@ -195,13 +195,19 @@ describe('개인 삶의 균형 회고', () => {
       randomUUID(),
     );
     const backup = await exportWorkspaceBackup(db, user.actor, user.workspaceId);
-    expect(backup.version).toBe(7);
+    expect(backup.version).toBe(8);
     expect(backup.tables.lifeReviews).toHaveLength(1);
     expect(JSON.stringify(backup)).not.toContain('다른 사용자의 비밀');
     expect(parseWorkspaceBackup(JSON.stringify(backup))).toEqual(backup);
     const { sha256: _sha256, ...payload } = backup;
     void _sha256;
     const legacy = structuredClone(payload);
+    for (const row of [
+      ...(legacy.tables.financeEntries ?? []),
+      ...(legacy.tables.financeBudgets ?? []),
+      ...(legacy.tables.financePlans ?? []),
+    ])
+      delete row.projectId;
     delete legacy.tables.periodReviews;
     delete legacy.tables.financePlans;
     delete legacy.tables.financePlanOutcomes;

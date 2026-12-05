@@ -50,6 +50,7 @@ const tablesSchema = z
           .object({
             ...base,
             userId: uuid,
+            projectId: nullableId.optional(),
             ...timestamps,
             title: z.string().min(1).max(200),
             accountId: uuid,
@@ -117,6 +118,7 @@ const tablesSchema = z
           .object({
             ...base,
             userId: uuid,
+            projectId: nullableId.optional(),
             ...timestamps,
             deletedAt: nullableDate,
             accountId: uuid,
@@ -136,6 +138,7 @@ const tablesSchema = z
           .object({
             ...base,
             userId: uuid,
+            projectId: nullableId.optional(),
             ...timestamps,
             month: day.refine((value) => value.endsWith('-01')),
             description: z.string().max(5000).optional(),
@@ -349,6 +352,7 @@ const payloadSchema = z
       z.literal(5),
       z.literal(6),
       z.literal(7),
+      z.literal(8),
     ]),
     exportedAt: date,
     workspace: z
@@ -409,11 +413,20 @@ export function backupTableSummary(tables: BackupTables) {
         count: (tables[key] ?? []).length,
         sha256: hash(
           [...(tables[key] ?? [])]
-            .map((row) =>
-              key === 'financeAccounts' || key === 'financeBudgets'
-                ? { ...row, description: (row as { description?: string }).description ?? '' }
-                : row,
-            )
+            .map((row) => {
+              let normalized: object = row;
+              if (key === 'financeAccounts' || key === 'financeBudgets')
+                normalized = {
+                  ...normalized,
+                  description: (row as { description?: string }).description ?? '',
+                };
+              if (['financeEntries', 'financeBudgets', 'financePlans'].includes(key))
+                normalized = {
+                  ...normalized,
+                  projectId: (row as { projectId?: string | null }).projectId ?? null,
+                };
+              return normalized;
+            })
             .sort((a, b) =>
               canonical(a) < canonical(b) ? -1 : canonical(a) > canonical(b) ? 1 : 0,
             ),
@@ -571,6 +584,18 @@ function validateRelations(backup: BackupPayload) {
       postedEntries.add(outcome.entryId);
     }
   }
+  for (const row of [
+    ...(t.financeEntries ?? []),
+    ...(t.financeBudgets ?? []),
+    ...(t.financePlans ?? []),
+  ]) {
+    if (
+      (backup.version < 8 && row.projectId !== undefined) ||
+      (backup.version >= 8 && row.projectId === undefined)
+    )
+      throw new ValidationError('백업 버전과 프로젝트 재정 형식이 일치하지 않습니다.');
+    ref(row.projectId ?? null, projects);
+  }
   const financialBudgets = ids(t.financeBudgets ?? []);
   for (const comment of t.financeComments ?? []) {
     if ((comment.accountId === null) === (comment.budgetId === null))
@@ -580,7 +605,7 @@ function validateRelations(backup: BackupPayload) {
   }
   const budgetKeys = new Set<string>();
   for (const budget of t.financeBudgets ?? []) {
-    const key = `${budget.month}:${budget.category}`;
+    const key = `${budget.projectId ?? 'global'}:${budget.month}:${budget.category}`;
     if (budgetKeys.has(key)) throw new ValidationError('월별 카테고리 예산이 중복되어 있습니다.');
     budgetKeys.add(key);
   }

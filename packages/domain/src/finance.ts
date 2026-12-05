@@ -3,7 +3,7 @@ import { schema, type Db } from '@myos/db';
 import { and, asc, count, desc, eq, gte, isNotNull, isNull, lt, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Actor, Executor } from './context';
-import { personalFinance } from './finance-access';
+import { personalFinance, assertFinanceProject, financeProjectOptions } from './finance-access';
 import { NotFoundError, ValidationError } from './errors';
 import { isUuid, parse } from './validation';
 import { recordAudit } from './audit';
@@ -42,6 +42,7 @@ const entryInput = z
     kind: z.enum(entries.kind.enumValues),
     amount: positive,
     occurredOn: z.iso.date(),
+    projectId: z.uuid().nullable().optional(),
     category: z.string().trim().max(50),
     note: z.string().trim().max(1000),
   })
@@ -63,6 +64,7 @@ const entryInput = z
 const budgetInput = z
   .object({
     month: monthSchema,
+    projectId: z.uuid().nullable().optional(),
     category: z.string().trim().min(1).max(50),
     amount: unsigned,
     description: z.string().trim().max(5000).optional(),
@@ -153,8 +155,12 @@ export async function saveFinanceEntry(
       if (!account || (account.archivedAt && !existingConnection))
         throw new ValidationError('내 개인 공간의 사용 중인 계좌만 연결할 수 있습니다.');
     }
+    const projectId =
+      input.projectId === undefined ? (current?.projectId ?? null) : input.projectId;
+    await assertFinanceProject(tx, workspaceId, projectId, current?.projectId);
     const values = {
       ...input,
+      projectId,
       category: input.kind === 'transfer' ? '이체' : input.category || '미분류',
     };
     const [saved] = editing
@@ -202,14 +208,35 @@ export async function saveFinanceBudget(db: Db, actor: Actor, raw: unknown) {
   const input = parse(budgetInput, raw);
   return db.transaction(async (tx) => {
     const workspaceId = await personalFinance(tx, actor, true);
-    const [saved] = await tx
-      .insert(budgets)
-      .values({ ...input, month: `${input.month}-01`, workspaceId, userId: actor.userId })
-      .onConflictDoUpdate({
-        target: [budgets.userId, budgets.workspaceId, budgets.month, budgets.category],
-        set: { amount: input.amount, description: input.description, updatedAt: new Date() },
-      })
-      .returning();
+    const projectId = input.projectId ?? null;
+    const [current] = await tx
+      .select()
+      .from(budgets)
+      .where(
+        and(
+          owned(budgets, actor, workspaceId),
+          eq(budgets.month, `${input.month}-01`),
+          eq(budgets.category, input.category),
+          projectId ? eq(budgets.projectId, projectId) : isNull(budgets.projectId),
+        ),
+      );
+    await assertFinanceProject(tx, workspaceId, projectId, current?.projectId);
+    const [saved] = current
+      ? await tx
+          .update(budgets)
+          .set({ amount: input.amount, description: input.description })
+          .where(eq(budgets.id, current.id))
+          .returning()
+      : await tx
+          .insert(budgets)
+          .values({
+            ...input,
+            projectId,
+            month: `${input.month}-01`,
+            workspaceId,
+            userId: actor.userId,
+          })
+          .returning();
     await audit(tx, actor, workspaceId, 'finance.budget.save', saved!.id);
     return saved!;
   });
@@ -233,15 +260,20 @@ export async function getFinanceOverview(
   month: string,
   page = 1,
   trash = false,
+  projectId?: string,
 ) {
   parse(monthSchema, month);
+  if (projectId && !isUuid(projectId)) throw new NotFoundError('프로젝트');
   parse(z.number().int().min(1).max(100000), page);
   return db.transaction(
     async (tx) => {
       const workspaceId = await personalFinance(tx, actor);
+      if (projectId) await assertFinanceProject(tx, workspaceId, projectId, projectId);
+      const projects = await financeProjectOptions(tx, workspaceId);
       const withBalances = await getFinanceBalances(tx, actor, workspaceId);
       const period = and(
         owned(entries, actor, workspaceId),
+        projectId ? eq(entries.projectId, projectId) : undefined,
         gte(entries.occurredOn, `${month}-01`),
         lt(entries.occurredOn, `${shiftFinanceMonth(month, 1)}-01`),
       );
@@ -259,7 +291,13 @@ export async function getFinanceOverview(
       const monthBudgets = await tx
         .select()
         .from(budgets)
-        .where(and(owned(budgets, actor, workspaceId), eq(budgets.month, `${month}-01`)))
+        .where(
+          and(
+            owned(budgets, actor, workspaceId),
+            eq(budgets.month, `${month}-01`),
+            projectId ? eq(budgets.projectId, projectId) : isNull(budgets.projectId),
+          ),
+        )
         .orderBy(asc(budgets.category));
       const listWhere = and(
         period,
@@ -279,6 +317,8 @@ export async function getFinanceOverview(
       const expense = totals.find((row) => row.kind === 'expense')?.amount ?? '0';
       return {
         month,
+        projectId: projectId ?? null,
+        projects,
         page: currentPage,
         pages,
         total: total!.count,
@@ -449,4 +489,32 @@ export async function getFinanceBalances(db: Executor, actor: Actor, workspaceId
   }));
 
   return withBalances;
+}
+
+/** 개인 프로젝트의 전체 기간 수지와 선택 월 예산. 계좌 잔액과 구분한다. */
+export async function getProjectFinance(db: Db, actor: Actor, projectId: string, month: string) {
+  const overview = await getFinanceOverview(db, actor, month, 1, false, projectId);
+  const totals = await db
+    .select({ kind: entries.kind, amount: sql<string>`sum(${entries.amount})::text` })
+    .from(entries)
+    .where(
+      and(
+        eq(entries.userId, actor.userId),
+        eq(entries.projectId, projectId),
+        isNull(entries.deletedAt),
+      ),
+    )
+    .groupBy(entries.kind);
+  const income = totals.find((r) => r.kind === 'income')?.amount ?? '0',
+    expense = totals.find((r) => r.kind === 'expense')?.amount ?? '0';
+  return {
+    month,
+    monthIncome: overview.income,
+    monthExpense: overview.expense,
+    monthNet: overview.net,
+    budgets: overview.budgets,
+    income,
+    expense,
+    net: (BigInt(income) - BigInt(expense)).toString(),
+  };
 }
