@@ -4,6 +4,7 @@ import { schema, type Db } from '@myos/db';
 import {
   ensureUserProfile,
   saveLifeBalance,
+  savePeriodReview,
   addRelatedItem,
   saveFinanceComment,
   saveFinanceAccount,
@@ -225,5 +226,11 @@ export async function seedRehearsal(db: Db) {
     { type: 'task', id: relatedTask.id },
   ])
     await addRelatedItem(db, actor, { type: 'note', id: note!.id }, target);
+  await savePeriodReview(
+    db,
+    actor,
+    { kind: 'week', date: reviewDay },
+    { wentWell: '검증 회고', difficulties: '배운 점', nextPlan: '다음 주 집중할 일' },
+  );
   return { actor, workspaceId, projectId: child.id };
 }

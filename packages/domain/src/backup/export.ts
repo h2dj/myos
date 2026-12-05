@@ -169,15 +169,28 @@ export async function exportWorkspaceBackup(db: Db, actor: Actor, workspaceId: s
               .limit(limit),
           ])
         : [[], [], [], [], [], []];
+      const periodReviews = includeFinance
+        ? await tx
+            .select()
+            .from(schema.periodReviews)
+            .where(
+              and(
+                eq(schema.periodReviews.workspaceId, workspaceId),
+                eq(schema.periodReviews.userId, actor.userId),
+              ),
+            )
+            .limit(limit)
+        : [];
       // Date를 명시적인 ISO 문자열로 바꿔 파일 형식을 고정한다.
       return sealWorkspaceBackup(
         JSON.parse(
           JSON.stringify({
             format: 'myos-workspace',
-            version: 6,
+            version: 7,
             exportedAt: new Date().toISOString(),
             workspace,
             tables: {
+              periodReviews,
               financePlans,
               financePlanOutcomes,
               financeComments,
